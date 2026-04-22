@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
 import { IssueOpenIcon, IssueClosedIcon, PlusIcon, AlertIcon, SignOutIcon, MenuIcon } from '@/components/Icons'
 import NotificationBell from '@/components/NotificationBell'
+import { getCategoryBadgeCls, type Category } from '@/lib/categories'
 
 type Ticket = {
   id: string
@@ -47,6 +48,7 @@ export default function Home() {
   const [showInput, setShowInput]     = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [query, setQuery]             = useState('')
+  const [categories, setCategories]   = useState<Category[]>([])
   const router   = useRouter()
   const supabase = createClient()
 
@@ -62,9 +64,11 @@ export default function Home() {
     Promise.all([
       supabase.from('tickets').select('*').order('created_at', { ascending: false }),
       fetch('/api/members').then(r => r.ok ? r.json() : []),
-    ]).then(([{ data }, members]) => {
+      supabase.from('categories').select('*').order('created_at'),
+    ]).then(([{ data }, members, { data: cats }]) => {
       if (data) setTickets(data)
       setProfiles(members)
+      if (cats) setCategories(cats)
       setLoading(false)
     })
   }, [user])
@@ -236,8 +240,11 @@ export default function Home() {
                             </div>
                           </div>
                           {/* カテゴリー */}
-                          <span className="text-xs text-[#5E6C84] truncate">
-                            {ticket.category ?? <span className="text-[#A5ADBA]">—</span>}
+                          <span className="truncate">
+                            {ticket.category
+                              ? <span className={`text-xs font-semibold px-1.5 py-px rounded ${getCategoryBadgeCls(categories.find(c => c.name === ticket.category)?.color ?? '')}`}>{ticket.category}</span>
+                              : <span className="text-xs text-[#A5ADBA]">—</span>
+                            }
                           </span>
                           {/* 担当者 */}
                           <span className="text-xs text-[#5E6C84] truncate">
@@ -267,7 +274,9 @@ export default function Home() {
                                 {STATUS[ticket.status].label}
                               </span>
                               {ticket.category && (
-                                <span className="text-xs text-[#5E6C84]">{ticket.category}</span>
+                                <span className={`text-xs font-semibold px-1.5 py-px rounded ${getCategoryBadgeCls(categories.find(c => c.name === ticket.category)?.color ?? '')}`}>
+                                  {ticket.category}
+                                </span>
                               )}
                               {assignee && (
                                 <span className="text-xs text-[#5E6C84]">{assignee}</span>
