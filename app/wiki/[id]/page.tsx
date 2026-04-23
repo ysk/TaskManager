@@ -8,6 +8,7 @@ import Sidebar from '@/components/Sidebar'
 import { MenuIcon, PencilIcon, BookIcon } from '@/components/Icons'
 import MarkdownContent from '@/components/MarkdownContent'
 import NotificationBell from '@/components/NotificationBell'
+import UserAvatar from '@/components/UserAvatar'
 
 type WikiPage = {
   id: string
@@ -114,6 +115,7 @@ export default function WikiDetailPage() {
             <span className="text-[#5E6C84] truncate">{page!.title}</span>
           </div>
           {user && <NotificationBell user={user} />}
+          {user && <UserAvatar user={user} />}
         </header>
 
         <main className="flex-1 px-4 sm:px-6 py-6 overflow-auto">

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { ProjectProvider } from '@/lib/project-context'
+import { ProfileProvider } from '@/lib/profile-context'
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,7 +26,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ja" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
-      <body className="min-h-full bg-[#F4F5F7] text-[#172B4D] antialiased">{children}</body>
+      <body className="min-h-full bg-[#F4F5F7] text-[#172B4D] antialiased">
+        <ProjectProvider><ProfileProvider>{children}</ProfileProvider></ProjectProvider>
+      </body>
     </html>
   );
 }

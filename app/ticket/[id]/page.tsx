@@ -9,7 +9,7 @@ import MentionTextarea, { type Member } from '@/components/MentionTextarea'
 import MarkdownContent from '@/components/MarkdownContent'
 import { type Category } from '@/lib/categories'
 import NotificationBell from '@/components/NotificationBell'
-import { insertMentionNotifications } from '@/lib/notifications'
+import UserAvatar from '@/components/UserAvatar'
 
 type Ticket = {
   id: string
@@ -21,6 +21,7 @@ type Ticket = {
   assignee_id: string | null
   created_at: string
   creator_id: string
+  project_id: string | null
 }
 
 type Comment = {
@@ -32,6 +33,7 @@ type Comment = {
 }
 
 import { IssueOpenIcon, IssueClosedIcon, PencilIcon, CommentIcon, MenuIcon } from '@/components/Icons'
+import { useProject } from '@/lib/project-context'
 
 const STATUS_LABEL: Record<string, string> = {
   todo: '未対応',
@@ -71,6 +73,7 @@ export default function TicketDetail() {
   const [editDueDate, setEditDueDate] = useState('')
   const [editCategory, setEditCategory] = useState('')
   const [saving, setSaving]             = useState(false)
+  const [starredIds, setStarredIds]     = useState<Set<string>>(new Set())
   const [editAssigneeId, setEditAssigneeId] = useState('')
   const [members, setMembers]           = useState<Member[]>([])
   const [categoryList, setCategoryList] = useState<Category[]>([])
@@ -80,8 +83,16 @@ export default function TicketDetail() {
   const router = useRouter()
   const params = useParams<{ id: string }>()
   const supabase = createClient()
+  const { currentProject, setCurrentProject, loadProjects } = useProject()
 
-  const fetchComments = async (ticketId: string, currentUser: User) => {
+  const displayName = (userId: string, memberList: Member[], currentUser: User) => {
+    const m = memberList.find(m => m.id === userId)
+    if (m) return m.nickname ?? m.email.split('@')[0]
+    if (userId === currentUser.id) return currentUser.email?.split('@')[0] ?? '不明なユーザー'
+    return '不明なユーザー'
+  }
+
+  const fetchComments = async (ticketId: string, currentUser: User, memberList: Member[]) => {
     const { data: commentData } = await supabase
       .from('comments')
       .select('*')
@@ -91,9 +102,7 @@ export default function TicketDetail() {
     if (commentData) {
       setComments(commentData.map(comment => ({
         ...comment,
-        user_email: comment.user_id === currentUser.id
-          ? (currentUser.email ?? '不明なユーザー')
-          : '不明なユーザー',
+        user_email: displayName(comment.user_id, memberList, currentUser),
       })))
     }
   }
@@ -106,6 +115,7 @@ export default function TicketDetail() {
         return
       }
       setUser(user)
+      loadProjects(user)
 
       const { data: ticketData } = await supabase
         .from('tickets')
@@ -125,12 +135,19 @@ export default function TicketDetail() {
       setEditAssigneeId(ticketData.assignee_id || '')
 
       const res = await fetch('/api/members')
-      if (res.ok) setMembers(await res.json())
+      const memberList: Member[] = res.ok ? await res.json() : []
+      setMembers(memberList)
 
-      const { data: cats } = await supabase.from('categories').select('*').order('created_at')
-      if (cats) setCategoryList(cats)
+      if (ticketData.project_id) {
+        const [{ data: cats }, projRes] = await Promise.all([
+          supabase.from('categories').select('*').eq('project_id', ticketData.project_id).order('sort_order'),
+          supabase.from('projects').select('*').eq('id', ticketData.project_id).single(),
+        ])
+        if (cats) setCategoryList(cats)
+        if (projRes.data) setCurrentProject(projRes.data)
+      }
 
-      await fetchComments(params.id, user)
+      await fetchComments(params.id, user, memberList)
       setLoading(false)
     }
     init()
@@ -157,9 +174,18 @@ export default function TicketDetail() {
       if (data) {
         setComments([...comments, {
           ...data,
-          user_email: user.email || '不明なユーザー'
+          user_email: displayName(user.id, members, user)
         }])
-        await insertMentionNotifications(supabase, newComment, members, user.id, ticket.id)
+        fetch('/api/notify/mention', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: newComment,
+            members,
+            ticketId: ticket.id,
+            ticketTitle: ticket.title,
+          }),
+        })
         setNewComment('')
       }
     } catch (error: any) {
@@ -168,6 +194,22 @@ export default function TicketDetail() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleStar = async (comment: Comment) => {
+    if (!ticket || !user || comment.user_id === user.id) return
+    setStarredIds(prev => new Set(prev).add(comment.id))
+    fetch('/api/notify/star', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        commentId: comment.id,
+        commentUserId: comment.user_id,
+        commentUserEmail: comment.user_email ?? '',
+        ticketId: ticket.id,
+        ticketTitle: ticket.title,
+      }),
+    })
   }
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -201,7 +243,16 @@ export default function TicketDetail() {
       })
       setEditing(false)
       if (editDescription) {
-        await insertMentionNotifications(supabase, editDescription, members, user!.id, ticket.id)
+        fetch('/api/notify/mention', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: editDescription,
+            members,
+            ticketId: ticket.id,
+            ticketTitle: ticket.title,
+          }),
+        })
       }
     } catch (error: any) {
       alert('更新に失敗しました: ' + error.message)
@@ -247,13 +298,19 @@ export default function TicketDetail() {
             >
               <MenuIcon size={18} />
             </button>
-            <button onClick={() => router.push('/')} className="text-[#0052CC] hover:underline font-medium flex-shrink-0">
-              チケット一覧
+            <button
+              onClick={() => router.push(currentProject ? `/projects/${currentProject.id}` : '/')}
+              className="text-[#0052CC] hover:underline font-medium flex-shrink-0"
+            >
+              {currentProject ? currentProject.name : 'ダッシュボード'}
             </button>
             <span className="text-[#A5ADBA] flex-shrink-0">/</span>
             <span className="text-[#5E6C84] truncate">{ticket!.title}</span>
           </div>
-          {user && <NotificationBell user={user} />}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {user && <NotificationBell user={user} />}
+            {user && <UserAvatar user={user} />}
+          </div>
         </header>
 
         <main className="flex-1 px-6 py-6 overflow-auto">
@@ -263,7 +320,14 @@ export default function TicketDetail() {
             <div className="mb-3 flex items-start justify-between gap-4">
               <div className="flex items-start gap-2 min-w-0">
                 <IssueIcon size={20} className={`${issueIconColor} flex-shrink-0 mt-0.5`} />
-                <h1 className="text-xl font-bold text-[#172B4D] leading-snug">{ticket!.title}</h1>
+                <div className="min-w-0">
+                  {ticket!.ticket_number != null && (
+                    <p className="text-xs font-mono font-semibold text-[#0052CC] mb-0.5">
+                      {currentProject?.key ? `${currentProject.key}-${ticket!.ticket_number}` : `#${ticket!.ticket_number}`}
+                    </p>
+                  )}
+                  <h1 className="text-xl font-bold text-[#172B4D] leading-snug">{ticket!.title}</h1>
+                </div>
               </div>
               {!editing && (
                 <button
@@ -330,7 +394,7 @@ export default function TicketDetail() {
                         <MentionTextarea
                           value={editDescription}
                           onChange={setEditDescription}
-                          rows={5}
+                          rows={10}
                           members={members}
                           placeholder="マークダウンで入力... @でメンション"
                           className={inputCls + ' resize-y'}
@@ -358,7 +422,7 @@ export default function TicketDetail() {
                         <select value={editAssigneeId} onChange={(e) => setEditAssigneeId(e.target.value)} className={inputCls}>
                           <option value="">未選択</option>
                           {members.map(m => (
-                            <option key={m.id} value={m.id}>{m.email.split('@')[0]}</option>
+                            <option key={m.id} value={m.id}>{m.nickname ?? m.email.split('@')[0]}</option>
                           ))}
                         </select>
                       </div>
@@ -399,7 +463,7 @@ export default function TicketDetail() {
                     </Field>
                     <Field label="担当者">
                       {ticket!.assignee_id
-                        ? <span>{members.find(m => m.id === ticket!.assignee_id)?.email.split('@')[0] ?? '—'}</span>
+                        ? <span>{(() => { const m = members.find(m => m.id === ticket!.assignee_id); return m ? (m.nickname ?? m.email.split('@')[0]) : '—' })()}</span>
                         : <span className="text-[#5E6C84]">未選択</span>}
                     </Field>
                     <Field label="開始日"><span className="text-[#5E6C84]">—</span></Field>
@@ -432,6 +496,15 @@ export default function TicketDetail() {
                         </div>
                         <span className="text-sm font-semibold text-[#172B4D]">{comment.user_email}</span>
                         <span className="text-xs text-[#5E6C84]">{new Date(comment.created_at).toLocaleString('ja-JP')}</span>
+                        {comment.user_id !== user?.id && (
+                          <button
+                            onClick={() => handleStar(comment)}
+                            title="スターを送る"
+                            className={`ml-auto text-base leading-none transition ${starredIds.has(comment.id) ? 'text-[#F7B731]' : 'text-[#A5ADBA] hover:text-[#F7B731]'}`}
+                          >
+                            ★
+                          </button>
+                        )}
                       </div>
                       <div className="pl-9">
                         <MarkdownContent content={comment.content} />
@@ -466,9 +539,9 @@ export default function TicketDetail() {
                     value={newComment}
                     onChange={setNewComment}
                     placeholder="マークダウンで入力... @でメンション"
-                    rows={3}
+                    rows={5}
                     members={members}
-                    className={inputCls + ' resize-none mb-3'}
+                    className={inputCls + ' resize-y mb-3'}
                   />
                 )}
                 <div className="flex items-center justify-between">

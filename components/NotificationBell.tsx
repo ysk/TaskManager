@@ -11,6 +11,7 @@ type Notification = {
   actor_id: string
   read: boolean
   created_at: string
+  type?: string
   ticket_title?: string
   actor_email?: string
 }
@@ -37,7 +38,7 @@ export default function NotificationBell({ user }: { user: User }) {
     // ジョインなしで通知本体だけ取得
     const { data, error } = await supabase
       .from('notifications')
-      .select('id, ticket_id, actor_id, read, created_at')
+      .select('id, ticket_id, actor_id, read, created_at, type')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(30)
@@ -183,9 +184,10 @@ export default function NotificationBell({ user }: { user: User }) {
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-[#172B4D] leading-snug">
                         <span className="font-semibold">{n.actor_email?.split('@')[0]}</span>
-                        {' さんがチケット '}
-                        <span className="font-semibold truncate">「{n.ticket_title}」</span>
-                        {' であなたをメンションしました'}
+                        {n.type === 'star'
+                          ? <>{' さんがチケット '}<span className="font-semibold">「{n.ticket_title}」</span>{' のあなたのコメントを確認しました ⭐'}</>
+                          : <>{' さんがチケット '}<span className="font-semibold">「{n.ticket_title}」</span>{' であなたをメンションしました'}</>
+                        }
                       </p>
                       <span className="text-[10px] text-[#5E6C84] mt-0.5 block">{fmt(n.created_at)}</span>
                     </div>

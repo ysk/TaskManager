@@ -18,4 +18,12 @@ export type Category = {
   name: string
   color: ColorKey
   created_at: string
+  project_id: string | null
+  sort_order: number
 }
+
+export const DEFAULT_CATEGORIES: { name: string; color: ColorKey; sort_order: number }[] = [
+  { name: 'バグ',  color: 'red',   sort_order: 0 },
+  { name: '機能',  color: 'blue',  sort_order: 1 },
+  { name: '改善',  color: 'green', sort_order: 2 },
+]

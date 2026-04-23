@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import Sidebar from '@/components/Sidebar'
 import { BookIcon, PlusIcon, MenuIcon, PencilIcon } from '@/components/Icons'
 import NotificationBell from '@/components/NotificationBell'
+import UserAvatar from '@/components/UserAvatar'
 
 type WikiPage = {
   id: string
@@ -85,6 +86,7 @@ export default function WikiListPage() {
               <span className="sm:hidden">作成</span>
             </button>
             {user && <NotificationBell user={user} />}
+            {user && <UserAvatar user={user} />}
           </div>
         </header>
 
