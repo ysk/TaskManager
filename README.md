@@ -1,16 +1,79 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Task Manager
 
-## Getting Started
+Supabase をバックエンドとした、プロジェクトベースのチケット管理アプリ。
 
-First, run the development server:
+## 機能
+
+### チケット管理
+- タイトル・詳細（Markdown）・状態・カテゴリー・担当者・期限日の設定
+- 状態は `todo → in_progress → done` の3段階
+- プロジェクトごとにチケット番号を自動採番（例: PM-1）
+- 期限超過チケットは赤色でハイライト表示
+
+### ビュー
+- **テーブルビュー**: 一覧表示・検索・ソート
+- **カンバンボード**: 3カラムへドラッグ＆ドロップで状態変更
+
+### コメント・メンション
+- チケットへのコメント投稿（Markdown 対応）
+- `@ユーザー名` でメンション → DB通知 + メール送信（Resend）
+- 他ユーザーのコメントへのスター → DB通知 + メール送信
+
+### 通知
+- ヘッダーの通知ベルで未読通知を確認
+- メンション・スター時にメールで通知
+
+### プロジェクト管理
+- 複数プロジェクトの作成・切り替え
+- プロジェクトキー設定（チケット自動採番のプレフィックス）
+- メンバー招待（メールアドレス or ユーザーID）・削除（オーナーのみ）
+
+### カテゴリー
+- デフォルトカテゴリー: バグ・機能・改善（色別バッジ表示）
+- プロジェクト単位でカスタムカテゴリーを追加可能
+- ドラッグ＆ドロップで並び替え
+
+### Wiki
+- プロジェクト内でドキュメントページを作成・編集（Markdown 対応）
+- 一覧検索・更新日順ソート
+
+### ユーザー・認証
+- Supabase Auth によるユーザー認証
+- プロフィールでニックネームを設定
+
+## セットアップ
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
+
+[http://localhost:3000](http://localhost:3000) で起動します。
+
+## 環境変数
+
+`.env.local` に以下を設定してください。
+
+```
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
+RESEND_API_KEY=...
+```
+
+## データベース
+
+Supabase（PostgreSQL）を使用。テーブル構成:
+
+| テーブル | 概要 |
+|----------|------|
+| `profiles` | ユーザープロフィール（ニックネームなど） |
+| `projects` | プロジェクト |
+| `project_members` | プロジェクトメンバーシップ（owner / member） |
+| `tickets` | チケット（自動採番トリガー付き） |
+| `comments` | チケットコメント |
+| `notifications` | 通知ログ |
+| `categories` | プロジェクトカテゴリー |
+| `wiki_pages` | Wiki ページ |
+
 
